@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>UL Busz Radar v4</title>
+  <title>UL Busz Radar v7</title>
   <style>
     * { box-sizing: border-box; }
     body {
@@ -57,7 +57,7 @@
       margin-bottom: 12px;
     }
     input[type="text"], input[type="password"] {
-      flex: 1 1 240px;
+      flex: 1 1 220px;
       padding: 11px 13px;
       border-radius: 10px;
       border: 1px solid #374151;
@@ -99,6 +99,58 @@
     button.mic.listening {
       background: #dc2626;
     }
+    .fav-section {
+      background: #111620;
+      border: 1px solid #252e3f;
+      border-radius: 12px;
+      padding: 12px 14px;
+      margin-bottom: 12px;
+    }
+    .fav-header {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      font-size: 0.85rem;
+      color: #9ca3af;
+      margin-bottom: 8px;
+    }
+    .fav-list {
+      display: flex;
+      gap: 8px;
+      flex-wrap: wrap;
+    }
+    .fav-chip {
+      display: inline-flex;
+      align-items: center;
+      background: #252e3f;
+      border: 1px solid #374151;
+      border-radius: 10px;
+      overflow: hidden;
+    }
+    .fav-chip button.fav-go {
+      background: transparent;
+      color: #f3f4f6;
+      padding: 8px 11px;
+      font-size: 0.88rem;
+      font-weight: 500;
+      border-radius: 0;
+    }
+    .fav-chip button.fav-go:hover {
+      background: #323e54;
+    }
+    .fav-chip button.fav-del {
+      background: transparent;
+      color: #9ca3af;
+      padding: 8px 9px;
+      font-size: 0.88rem;
+      font-weight: 700;
+      border-left: 1px solid #374151;
+      border-radius: 0;
+    }
+    .fav-chip button.fav-del:hover {
+      background: #7f1d1d;
+      color: #fecaca;
+    }
     .result {
       background: #111722;
       border: 1px solid #263246;
@@ -134,14 +186,19 @@
     .hint {
       font-size: 0.82rem;
       color: #9ca3af;
-      margin-top: 8px;
+      margin-top: 6px;
+    }
+    .err {
+      color: #fca5a5;
+      font-size: 0.85rem;
+      margin-top: 6px;
     }
   </style>
 </head>
 <body>
   <div class="card">
-    <h1>UL Busz Radar v4</h1>
-    <div class="subtitle">GPS + készülék órája + hang/szöveg + bővített Uppsala &amp; Talltorget + opcionális élő ResRobot API</div>
+    <h1>UL Busz Radar v7</h1>
+    <div class="subtitle">GPS + készülék órája + hang/szöveg + saját kedvencek (max. 7) + ResRobot v2.1</div>
 
     <div class="status-box">
       <div class="status-line" id="clockBox">Készülék órája: betöltés...</div>
@@ -149,25 +206,33 @@
       <div class="status-line" id="voiceStatus">Hangfelismerés: készenlétben</div>
     </div>
 
-    <label for="freeQuery">Kérdezz gépelve vagy mikrofonnal (pl. „Mikor jutok el Talltorgethez?”)</label>
+    <label for="freeQuery">Kérdezz gépelve vagy mikrofonnal (pl. „Akademiska sjukhusethez akarok menni”)</label>
     <div class="row">
       <input
         id="freeQuery"
         type="text"
-        placeholder="Pl. Talltorgethez, Stenhagen → IKEA, Örsundsbro, Arlanda..."
+        placeholder="Írj be úti célt vagy útvonalat..."
         onkeydown="if(event.key==='Enter') handleNaturalQuery()"
       />
       <button id="micBtn" class="mic" type="button" onclick="toggleVoice()">Mikrofon</button>
       <button type="button" onclick="handleNaturalQuery()">Keresés</button>
     </div>
 
-    <div class="row">
-      <button class="secondary" type="button" onclick="quickAsk('Daneport')">Sävja (Daneport)</button>
-      <button class="secondary" type="button" onclick="quickAsk('Stenhagen ICA')">Stenhagen (ICA)</button>
-      <button class="secondary" type="button" onclick="quickAsk('IKEA')">IKEA</button>
-      <button class="secondary" type="button" onclick="quickAsk('Talltorget')">Talltorget</button>
-      <button class="secondary" type="button" onclick="quickAsk('Örsundsbro Enköping felé')">Örsundsbro</button>
-      <button class="secondary" type="button" onclick="quickAsk('Arlanda terminál')">Arlanda</button>
+    <div class="fav-section">
+      <div class="fav-header">
+        <span><strong>Saját kedvenc helyszínek</strong> (kattintásra keres)</span>
+        <span id="favCount">0 / 7</span>
+      </div>
+      <div class="row" style="margin-bottom: 10px;">
+        <input
+          id="newFavInput"
+          type="text"
+          placeholder="Új kedvenc helyszín (pl. Daneport, IKEA, Talltorget)"
+          onkeydown="if(event.key==='Enter') addFavorite()"
+        />
+        <button class="secondary" type="button" onclick="addFavorite()">+ Kedvenc</button>
+      </div>
+      <div id="favList" class="fav-list"></div>
     </div>
 
     <div class="row">
@@ -176,22 +241,27 @@
     </div>
 
     <div id="output" class="result">
-      Válassz gyorsgombot, írj be vagy mondj be egy kérdést — például <strong>„Talltorgethez”</strong> vagy <strong>„Stenhagenben vagyok, mikor jutok el az Ikeához?”</strong>.
+      Készen áll: írj be vagy mondj be bármilyen uppsalai vagy svéd úti célt, vagy adj hozzá saját kedvenceket (maximum 7 helyszínt).
     </div>
 
     <div class="api-box">
-      <label for="resrobotKey">ResRobot v2.1 API kulcs (opcionális — ha megadod, élő országos/uppsalai útvonalat keres)</label>
+      <label for="resrobotKey">ResRobot v2.1 API kulcs (élő országos/uppsalai útvonalhoz; üresen helyi menetrend fut)</label>
       <div class="row" style="margin-bottom: 0;">
-        <input id="resrobotKey" type="password" placeholder="ResRobot kulcs (üresen helyi menetrend fut)" />
+        <input id="resrobotKey" type="password" placeholder="ResRobot v2.1 kulcs" />
         <button class="secondary" type="button" onclick="saveKey()">Kulcs mentése</button>
       </div>
+      <div id="apiDebug" class="err"></div>
       <div class="hint">
-        Kulcs nélkül a bővített helyi adatok futnak (benne <strong>Mikaelsplan</strong>, <strong>Talltorget</strong>, <strong>Stenhagen</strong>, <strong>Daneport</strong>, <strong>IKEA</strong>, <strong>Örsundsbro</strong>, <strong>Arlanda</strong>).
+        Élő ResRobot v2.1 kulccsal bármelyik svéd megállót megtalálja; kulcs nélkül a beépített tartalék menetrend lép be.
       </div>
     </div>
   </div>
 
   <script>
+    const DEFAULT_RESROBOT_KEY = 'e1561bed-9358-40a1-ac88-6dad5051c6de';
+    const FAV_STORAGE_KEY = 'busradar_favorites_v1';
+    const MAX_FAVORITES = 7;
+
     let currentCoords = null;
     let recognition = null;
     let isListening = false;
@@ -200,13 +270,23 @@
       {
         id: 'mikaelsplan',
         name: 'Mikaelsplan (saját)',
+        apiName: 'Mikaelsplan, Uppsala',
         lat: 59.8615,
         lon: 17.6310,
         keywords: ['mikaelsplan', 'mikael', 'mikail', 'skolgatan']
       },
       {
+        id: 'studenternas',
+        name: 'Studenternas IP (Akademiska sjukhuset)',
+        apiName: 'Akademiska sjukhuset, Uppsala',
+        lat: 59.8492,
+        lon: 17.6358,
+        keywords: ['studenternas', 'sudenternas', 'studenterna', 'idrottsplats', 'akademiska', 'sjukhuset']
+      },
+      {
         id: 'talltorget',
         name: 'Talltorget',
+        apiName: 'Talltorget, Uppsala',
         lat: 59.8165,
         lon: 17.6485,
         keywords: ['talltorget', 'tall torget', 'talltorg', 'tall torg']
@@ -214,6 +294,7 @@
       {
         id: 'stenhagen_ica',
         name: 'Stenhagen (ICA)',
+        apiName: 'Stenhagen, Uppsala',
         lat: 59.8565,
         lon: 17.5680,
         keywords: ['stenhagen', 'steinhagen', 'ica']
@@ -221,6 +302,7 @@
       {
         id: 'daneport',
         name: 'Sävja (Daneport)',
+        apiName: 'Daneport, Uppsala',
         lat: 59.8255,
         lon: 17.7105,
         keywords: ['daneport', 'dauneport', 'dauneporthoz', 'sävja', 'savja', 'cergy']
@@ -228,6 +310,7 @@
       {
         id: 'ikea',
         name: 'IKEA Uppsala (Boländerna)',
+        apiName: 'IKEA Uppsala',
         lat: 59.8468,
         lon: 17.6860,
         keywords: ['ikea', 'ikeához', 'ikeába', 'ikeára', 'boländerna']
@@ -235,6 +318,7 @@
       {
         id: 'centralen',
         name: 'Uppsala Centralstation',
+        apiName: 'Uppsala Centralstation',
         lat: 59.8584,
         lon: 17.6463,
         keywords: ['central', 'centralstation', 'állomás', 'vasútállomás', 'központ']
@@ -242,6 +326,7 @@
       {
         id: 'orsundsbro',
         name: 'Örsundsbro (Enköping felé)',
+        apiName: 'Örsundsbro',
         lat: 59.7359,
         lon: 17.3097,
         keywords: ['örsundsbro', 'orsundsbro', 'mörnsöldsbro', 'enköping', 'enkoping']
@@ -249,6 +334,7 @@
       {
         id: 'arlanda',
         name: 'Arlanda terminál',
+        apiName: 'Arlanda terminal',
         lat: 59.6519,
         lon: 17.9186,
         keywords: ['arlanda', 'terminál', 'terminal', 'reptér', 'repülőtér']
@@ -274,30 +360,111 @@
       { line: '1', from: 'centralen', to: 'ikea', durationMin: 13, offsetsMin: [13, 28, 43, 58] },
       { line: '12', from: 'daneport', to: 'ikea', durationMin: 14, offsetsMin: [11, 26, 41, 56] },
 
-      // Talltorget irány
+      { line: '8', from: 'centralen', to: 'studenternas', durationMin: 11, offsetsMin: [5, 17, 29, 41] },
+      { line: '3', from: 'centralen', to: 'studenternas', durationMin: 12, offsetsMin: [9, 24, 39, 54] },
+      { line: '8', from: 'mikaelsplan', to: 'studenternas', durationMin: 16, offsetsMin: [6, 21, 36, 51] },
+      { line: '8', from: 'studenternas', to: 'centralen', durationMin: 11, offsetsMin: [7, 22, 37, 52] },
+
       { line: '11', from: 'centralen', to: 'talltorget', durationMin: 20, offsetsMin: [6, 21, 36, 51] },
       { line: '8', from: 'centralen', to: 'talltorget', durationMin: 22, offsetsMin: [12, 27, 42, 57] },
       { line: '11', from: 'talltorget', to: 'centralen', durationMin: 20, offsetsMin: [8, 23, 38, 53] },
 
-      // Uppsala -> Örsundsbro (Enköping irány)
       { line: '774', from: 'centralen', to: 'orsundsbro', durationMin: 36, offsetsMin: [9, 39, 69] },
       { line: '804', from: 'centralen', to: 'orsundsbro', durationMin: 44, offsetsMin: [18, 48, 78] },
       { line: '774', from: 'stenhagen_ica', to: 'orsundsbro', durationMin: 32, offsetsMin: [12, 42, 72] },
 
-      // Uppsala -> Arlanda terminál
       { line: '801', from: 'centralen', to: 'arlanda', durationMin: 38, offsetsMin: [7, 22, 37, 52] }
     ];
+
+    function getFavorites() {
+      try {
+        const raw = localStorage.getItem(FAV_STORAGE_KEY);
+        const parsed = raw ? JSON.parse(raw) : [];
+        return Array.isArray(parsed) ? parsed.slice(0, MAX_FAVORITES) : [];
+      } catch (e) {
+        return [];
+      }
+    }
+
+    function saveFavorites(list) {
+      localStorage.setItem(FAV_STORAGE_KEY, JSON.stringify(list.slice(0, MAX_FAVORITES)));
+    }
+
+    function renderFavorites() {
+      const list = getFavorites();
+      const container = document.getElementById('favList');
+      const countEl = document.getElementById('favCount');
+      countEl.textContent = `${list.length} / ${MAX_FAVORITES}`;
+      container.innerHTML = '';
+
+      if (list.length === 0) {
+        container.innerHTML = '<span class="hint" style="margin:0;">Még nincs elmentett kedvenc helyszíned.</span>';
+        return;
+      }
+
+      list.forEach((placeName, idx) => {
+        const chip = document.createElement('div');
+        chip.className = 'fav-chip';
+
+        const goBtn = document.createElement('button');
+        goBtn.type = 'button';
+        goBtn.className = 'fav-go';
+        goBtn.textContent = placeName;
+        goBtn.onclick = () => quickAsk(placeName);
+
+        const delBtn = document.createElement('button');
+        delBtn.type = 'button';
+        delBtn.className = 'fav-del';
+        delBtn.title = 'Törlés a kedvencek közül';
+        delBtn.textContent = '×';
+        delBtn.onclick = () => removeFavorite(idx);
+
+        chip.appendChild(goBtn);
+        chip.appendChild(delBtn);
+        container.appendChild(chip);
+      });
+    }
+
+    function addFavorite() {
+      const input = document.getElementById('newFavInput');
+      const name = input.value.trim();
+      if (!name) return;
+
+      const list = getFavorites();
+      if (list.length >= MAX_FAVORITES) {
+        alert(`Maximum ${MAX_FAVORITES} kedvenc helyszínt adhatsz meg. Előbb törölj egyet a × gombbal.`);
+        return;
+      }
+      if (list.some(item => item.toLowerCase() === name.toLowerCase())) {
+        alert('Ez a helyszín már szerepel a kedvencek között.');
+        return;
+      }
+
+      list.push(name);
+      saveFavorites(list);
+      input.value = '';
+      renderFavorites();
+    }
+
+    function removeFavorite(index) {
+      const list = getFavorites();
+      list.splice(index, 1);
+      saveFavorites(list);
+      renderFavorites();
+    }
 
     function saveKey() {
       const val = document.getElementById('resrobotKey').value.trim();
       localStorage.setItem('busradar_resrobot_key', val);
-      alert(val ? 'ResRobot kulcs elmentve helyben.' : 'Kulcs törölve, helyi menetrend mód aktív.');
+      document.getElementById('apiDebug').textContent = '';
+      alert(val ? 'ResRobot v2.1 kulcs elmentve helyben.' : 'Kulcs törölve, helyi menetrend mód aktív.');
     }
 
     function loadKey() {
-      const saved = localStorage.getItem('busradar_resrobot_key') || '';
-      document.getElementById('resrobotKey').value = saved;
-      return saved;
+      const saved = localStorage.getItem('busradar_resrobot_key');
+      const keyToUse = saved !== null ? saved : DEFAULT_RESROBOT_KEY;
+      document.getElementById('resrobotKey').value = keyToUse;
+      return keyToUse;
     }
 
     function formatHHMM(date) {
@@ -458,30 +625,41 @@
       return options;
     }
 
+    async function resolveStopId(apiKey, placeName) {
+      const url =
+        `https://api.resrobot.se/v2.1/location.name?input=${encodeURIComponent(placeName)}&format=json&accessId=${encodeURIComponent(apiKey)}`;
+      const resp = await fetch(url);
+      if (!resp.ok) throw new Error('Location lookup HTTP ' + resp.status);
+      const data = await resp.json();
+      return data?.StopLocation?.[0] || null;
+    }
+
     async function queryResRobot(apiKey, originPlace, destPlace, queryText) {
-      // Ha a felhasználó teljesen új megállót írt be, a location.name végponttal keressük meg
-      const cleanDestName = destPlace
-        ? destPlace.name.replace(/\s*\(.*?\)/g, '')
-        : queryText;
-
-      const lookupUrl =
-        `https://api.resrobot.se/v2.1/location.name?input=${encodeURIComponent(cleanDestName)}&format=json&accessId=${encodeURIComponent(apiKey)}`;
-      const destResp = await fetch(lookupUrl);
-      const destJson = await destResp.json();
-      const stopLoc = destJson?.StopLocation?.[0];
-      if (!stopLoc?.extId) return null;
-
       const now = new Date();
       const timeStr = now.toTimeString().slice(0, 5);
       const dateStr = now.toISOString().slice(0, 10);
 
-      const originParam = currentCoords
-        ? `originCoordLat=${currentCoords.lat}&originCoordLong=${currentCoords.lon}`
-        : `originId=740000001`; // Uppsala C alapértelmezett fallback
+      const destQueryName = destPlace
+        ? destPlace.apiName
+        : `${queryText}, Uppsala`;
+      const destStop = await resolveStopId(apiKey, destQueryName);
+      if (!destStop?.extId) return null;
+
+      let originParams = '';
+      if (originPlace) {
+        const originStop = await resolveStopId(apiKey, originPlace.apiName);
+        if (!originStop?.extId) return null;
+        originParams = `originId=${encodeURIComponent(originStop.extId)}`;
+      } else if (currentCoords) {
+        originParams = `originCoordLat=${encodeURIComponent(currentCoords.lat)}&originCoordLong=${encodeURIComponent(currentCoords.lon)}`;
+      } else {
+        originParams = `originId=740000001`;
+      }
 
       const tripUrl =
-        `https://api.resrobot.se/v2.1/trip?${originParam}&destId=${encodeURIComponent(stopLoc.extId)}&date=${dateStr}&time=${timeStr}&format=json&accessId=${encodeURIComponent(apiKey)}`;
+        `https://api.resrobot.se/v2.1/trip?${originParams}&destId=${encodeURIComponent(destStop.extId)}&date=${dateStr}&time=${timeStr}&format=json&accessId=${encodeURIComponent(apiKey)}`;
       const tripResp = await fetch(tripUrl);
+      if (!tripResp.ok) throw new Error('Trip HTTP ' + tripResp.status);
       const tripJson = await tripResp.json();
       const firstTrip = tripJson?.Trip?.[0];
       if (!firstTrip) return null;
@@ -489,22 +667,31 @@
       const legs = firstTrip.LegList?.Leg || [];
       const legHtml = legs
         .map(leg => {
-          const lineNo = leg.Product?.[0]?.line || leg.name || 'Járat';
-          return `<div class="leg"><strong>${lineNo}</strong> (${leg.Origin?.name} ${leg.Origin?.time?.slice(0, 5) || ''} → ${leg.Destination?.name} ${leg.Destination?.time?.slice(0, 5) || ''})</div>`;
+          const lineNo = leg.Product?.[0]?.line || leg.Product?.[0]?.displayNumber || leg.name || 'Járat';
+          const depTime = leg.Origin?.time?.slice(0, 5) || '';
+          const arrTime = leg.Destination?.time?.slice(0, 5) || '';
+          return `<div class="leg"><strong>${lineNo}</strong>: ${leg.Origin?.name} (${depTime}) → ${leg.Destination?.name} (${arrTime})</div>`;
         })
         .join('');
 
-      const firstDep = legs[0]?.Origin?.time?.slice(0, 5) || '';
-      const lastArr = legs[legs.length - 1]?.Destination?.time?.slice(0, 5) || '';
+      const firstDepTime = legs[0]?.Origin?.time || '';
+      let minsLeft = 0;
+      if (/^\d{2}:\d{2}/.test(firstDepTime)) {
+        const [hh, mm] = firstDepTime.split(':').map(Number);
+        const depDate = new Date(now);
+        depDate.setHours(hh, mm, 0, 0);
+        if (depDate < now) depDate.setDate(depDate.getDate() + 1);
+        minsLeft = Math.max(0, Math.round((depDate - now) / 60000));
+      }
 
       return {
         originTitle: legs[0]?.Origin?.name || (originPlace ? originPlace.name : 'Jelenlegi hely'),
-        destTitle: stopLoc.name,
+        destTitle: destStop.name,
         html: legHtml,
-        firstMinsLeft: 5,
-        firstDepStr: firstDep,
-        firstLine: legs[0]?.Product?.[0]?.line || 'Busz',
-        arrivalStr: lastArr
+        firstMinsLeft: minsLeft,
+        firstDepStr: firstDepTime.slice(0, 5),
+        firstLine: legs[0]?.Product?.[0]?.line || legs[0]?.Product?.[0]?.displayNumber || 'Busz',
+        arrivalStr: legs[legs.length - 1]?.Destination?.time?.slice(0, 5) || ''
       };
     }
 
@@ -519,30 +706,31 @@
 
     async function runQuery(queryText) {
       const out = document.getElementById('output');
+      const apiDebug = document.getElementById('apiDebug');
       const apiKey = document.getElementById('resrobotKey').value.trim();
       const parsed = parsePlaces(queryText);
+      apiDebug.textContent = '';
 
-      // Ha van ResRobot kulcs és nem egyértelmű helyi pár, próbáljuk az élő API-t
       if (apiKey) {
-        out.innerHTML = 'Élő ResRobot útvonalkeresés folyamatban...';
+        out.innerHTML = 'Élő ResRobot v2.1 útvonalkeresés folyamatban...';
         try {
           const live = await queryResRobot(apiKey, parsed.origin, parsed.destination, queryText);
           if (live) {
             out.innerHTML = `
-              <div class="result-title">${live.originTitle} → ${live.destTitle} (élő API)</div>
+              <div class="result-title">${live.originTitle} → ${live.destTitle} (élő ResRobot v2.1)</div>
               ${live.html}
             `;
             maybeNotify(live, live.originTitle, live.destTitle);
             return;
           }
         } catch (e) {
-          // Ha az API hívás nem sikerül, visszaesünk a helyi menetrendre
+          apiDebug.textContent = 'ResRobot hívás megjegyzés: ' + e.message + ' — helyi menetrendre váltva.';
         }
       }
 
       if (!parsed.destination) {
         out.innerHTML =
-          'Nem ismertem fel a célt a mondatban. Próbáld így: <em>„Talltorgethez”</em>, <em>„Stenhagenben vagyok, mikor jutok el leghamarabb az Ikeához?”</em> vagy adj meg ResRobot API-kulcsot bármely más megállóhoz.';
+          'Nem ismertem fel a célt a mondatban. Írj be egy megállót vagy adj meg élő ResRobot v2.1 API-kulcsot.';
         return;
       }
 
@@ -646,6 +834,7 @@
     }
 
     loadKey();
+    renderFavorites();
     setInterval(updateClock, 1000);
     updateClock();
     updateLocation();
