@@ -1,0 +1,468 @@
+<!DOCTYPE html>
+<html lang="hu">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>UL Busz Radar v2</title>
+  <style>
+    * { box-sizing: border-box; }
+    body {
+      font-family: system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+      background: #0f131a;
+      color: #f3f4f6;
+      margin: 0;
+      padding: 20px;
+      line-height: 1.45;
+    }
+    .card {
+      max-width: 600px;
+      margin: 0 auto;
+      background: #181e29;
+      border: 1px solid #2b3446;
+      border-radius: 16px;
+      padding: 20px;
+      box-shadow: 0 12px 30px rgba(0, 0, 0, 0.35);
+    }
+    h1 {
+      font-size: 1.3rem;
+      margin: 0 0 6px;
+    }
+    .subtitle {
+      color: #9ca3af;
+      font-size: 0.9rem;
+      margin-bottom: 14px;
+    }
+    .status-box {
+      background: #111620;
+      border: 1px solid #252e3f;
+      border-radius: 12px;
+      padding: 12px 14px;
+      margin-bottom: 16px;
+      font-size: 0.9rem;
+      color: #cbd5e1;
+    }
+    .status-line {
+      margin: 3px 0;
+    }
+    label {
+      display: block;
+      font-size: 0.88rem;
+      color: #cbd5e1;
+      margin-bottom: 6px;
+    }
+    .row {
+      display: flex;
+      gap: 10px;
+      flex-wrap: wrap;
+      margin-bottom: 12px;
+    }
+    input[type="text"] {
+      flex: 1 1 260px;
+      padding: 11px 13px;
+      border-radius: 10px;
+      border: 1px solid #374151;
+      background: #0f131a;
+      color: #f9fafb;
+      font-size: 0.96rem;
+    }
+    input[type="text"]:focus {
+      outline: none;
+      border-color: #3b82f6;
+    }
+    button {
+      background: #2563eb;
+      color: #ffffff;
+      border: none;
+      border-radius: 10px;
+      padding: 11px 15px;
+      font-size: 0.94rem;
+      font-weight: 600;
+      cursor: pointer;
+    }
+    button:hover {
+      background: #1d4ed8;
+    }
+    button.secondary {
+      background: #2c3545;
+      color: #e5e7eb;
+      font-weight: 500;
+    }
+    button.secondary:hover {
+      background: #374151;
+    }
+    .result {
+      background: #111722;
+      border: 1px solid #263246;
+      border-left: 4px solid #22c55e;
+      border-radius: 12px;
+      padding: 15px;
+      margin-top: 14px;
+    }
+    .result-title {
+      font-weight: 700;
+      font-size: 1.05rem;
+      margin-bottom: 8px;
+      color: #ffffff;
+    }
+    .leg {
+      margin: 6px 0;
+      padding-left: 4px;
+    }
+    .alt {
+      margin-top: 14px;
+      padding-top: 12px;
+      border-top: 1px solid #242e3f;
+      font-size: 0.88rem;
+      color: #9ca3af;
+    }
+    .hint {
+      font-size: 0.82rem;
+      color: #9ca3af;
+      margin-top: 8px;
+    }
+  </style>
+</head>
+<body>
+  <div class="card">
+    <h1>UL Busz Radar v2</h1>
+    <div class="subtitle">GPS + készülék órája + szabad szöveges útvonal- és átszálláskereső (minta menetrenddel)</div>
+
+    <div class="status-box">
+      <div class="status-line" id="clockBox">Készülék órája: betöltés...</div>
+      <div class="status-line" id="gpsBox">Helyzet: lekérés folyamatban...</div>
+    </div>
+
+    <label for="freeQuery">Kérdezz bármit (pl. „Stenhagenben vagyok, mikor jutok el leghamarabb az Ikeához?”)</label>
+    <div class="row">
+      <input
+        id="freeQuery"
+        type="text"
+        placeholder="Pl. Stenhagenből az Ikeához, vagy Daneportra..."
+        onkeydown="if(event.key==='Enter') handleNaturalQuery()"
+      />
+      <button onclick="handleNaturalQuery()">Keresés</button>
+    </div>
+
+    <div class="row">
+      <button class="secondary" onclick="quickAsk('Daneport')">Gyors: Sävja (Daneport)</button>
+      <button class="secondary" onclick="quickAsk('Stenhagen ICA')">Gyors: Stenhagen (ICA)</button>
+      <button class="secondary" onclick="quickAsk('IKEA')">Gyors: IKEA</button>
+    </div>
+
+    <div class="row">
+      <button class="secondary" onclick="updateLocation()">GPS frissítése</button>
+      <button class="secondary" onclick="askNotify()">Értesítés engedélyezése</button>
+    </div>
+
+    <div id="output" class="result">
+      Írj be vagy válassz egy úti célt, és a készülék órája alapján megmutatom a legkorábbi indulást és átszállásokat.
+    </div>
+
+    <div class="hint">
+      Tipp: ha megadsz kiindulópontot is a mondatban (pl. „Stenhagenből az Ikeához”), azt használja; ha csak célt (pl. „az Ikeához”), a GPS-hez legközelebbi pontból indul.
+    </div>
+  </div>
+
+  <script>
+    let currentCoords = null;
+
+    // Pontok és kulcsszavak (GPS-távolsághoz + szövegfelismeréshez)
+    const places = [
+      {
+        id: 'stenhagen_ica',
+        name: 'Stenhagen (ICA)',
+        lat: 59.8565,
+        lon: 17.5680,
+        keywords: ['stenhagen', 'steinhagen', 'ica']
+      },
+      {
+        id: 'daneport',
+        name: 'Sävja (Daneport)',
+        lat: 59.8255,
+        lon: 17.7105,
+        keywords: ['daneport', 'dauneport', 'dauneporthoz', 'sävja', 'savja', 'cergy']
+      },
+      {
+        id: 'ikea',
+        name: 'IKEA Uppsala (Boländerna)',
+        lat: 59.8468,
+        lon: 17.6860,
+        keywords: ['ikea', 'ikeához', 'ikeába', 'ikeára', 'boländerna']
+      },
+      {
+        id: 'centralen',
+        name: 'Uppsala Centralstation',
+        lat: 59.8584,
+        lon: 17.6463,
+        keywords: ['central', 'centralstation', 'állomás', 'vasútállomás', 'központ']
+      },
+      {
+        id: 'mikaelsplan',
+        name: 'Mikaelsplan',
+        lat: 59.8615,
+        lon: 17.6310,
+        keywords: ['mikael', 'mikail', 'skolgatan']
+      }
+    ];
+
+    // Minta-menetrend több busszal és menetidővel (percekben a jelenlegi időponthoz képest)
+    const routes = [
+      { line: '5', from: 'stenhagen_ica', to: 'mikaelsplan', durationMin: 12, offsetsMin: [4, 16, 28, 40] },
+      { line: '5', from: 'stenhagen_ica', to: 'centralen', durationMin: 16, offsetsMin: [4, 16, 28, 40] },
+      { line: '2', from: 'stenhagen_ica', to: 'centralen', durationMin: 18, offsetsMin: [10, 25, 40, 55] },
+
+      { line: '5', from: 'mikaelsplan', to: 'centralen', durationMin: 5, offsetsMin: [5, 17, 29, 41] },
+      { line: '5', from: 'mikaelsplan', to: 'daneport', durationMin: 19, offsetsMin: [5, 17, 29, 41] },
+      { line: '12', from: 'mikaelsplan', to: 'daneport', durationMin: 22, offsetsMin: [9, 24, 39, 54] },
+
+      { line: '5', from: 'centralen', to: 'daneport', durationMin: 15, offsetsMin: [7, 19, 31, 43] },
+      { line: '12', from: 'centralen', to: 'daneport', durationMin: 18, offsetsMin: [12, 27, 42, 57] },
+
+      { line: '5', from: 'daneport', to: 'centralen', durationMin: 15, offsetsMin: [6, 18, 30, 42] },
+      { line: '5', from: 'daneport', to: 'stenhagen_ica', durationMin: 31, offsetsMin: [6, 18, 30, 42] },
+
+      { line: '7', from: 'centralen', to: 'ikea', durationMin: 11, offsetsMin: [8, 23, 38, 53] },
+      { line: '1', from: 'centralen', to: 'ikea', durationMin: 13, offsetsMin: [13, 28, 43, 58] },
+      { line: '12', from: 'daneport', to: 'ikea', durationMin: 14, offsetsMin: [11, 26, 41, 56] }
+    ];
+
+    function formatHHMM(date) {
+      return date.toTimeString().slice(0, 5);
+    }
+
+    function updateClock() {
+      const now = new Date();
+      document.getElementById('clockBox').textContent =
+        'Készülék órája: ' + now.toLocaleTimeString('sv-SE');
+    }
+
+    function distanceMeters(a, b) {
+      const R = 6371000;
+      const toRad = x => (x * Math.PI) / 180;
+      const dLat = toRad(b.lat - a.lat);
+      const dLon = toRad(b.lon - a.lon);
+      const s =
+        Math.sin(dLat / 2) ** 2 +
+        Math.cos(toRad(a.lat)) * Math.cos(toRad(b.lat)) * Math.sin(dLon / 2) ** 2;
+      return 2 * R * Math.atan2(Math.sqrt(s), Math.sqrt(1 - s));
+    }
+
+    function getNearestPlace() {
+      if (!currentCoords) return places.find(p => p.id === 'mikaelsplan') || places[0];
+      let best = places[0];
+      let bestDist = distanceMeters(currentCoords, best);
+      for (const p of places) {
+        const d = distanceMeters(currentCoords, p);
+        if (d < bestDist) {
+          best = p;
+          bestDist = d;
+        }
+      }
+      return best;
+    }
+
+    function updateLocation() {
+      const gpsEl = document.getElementById('gpsBox');
+      if (!navigator.geolocation) {
+        gpsEl.textContent = 'Helyzet: a böngésző nem támogatja a GPS-t (alapértelmezett: Mikaelsplan)';
+        return;
+      }
+      gpsEl.textContent = 'Helyzet: GPS lekérése...';
+      navigator.geolocation.getCurrentPosition(
+        pos => {
+          currentCoords = {
+            lat: pos.coords.latitude,
+            lon: pos.coords.longitude
+          };
+          const near = getNearestPlace();
+          gpsEl.textContent =
+            `Helyzet: ${currentCoords.lat.toFixed(4)}, ${currentCoords.lon.toFixed(4)} · Legközelebbi pont: ${near.name}`;
+        },
+        err => {
+          const fallback = getNearestPlace();
+          gpsEl.textContent =
+            `Helyzet: nem elérhető (${err.message}) · Alap kiindulópont: ${fallback.name}`;
+        },
+        { enableHighAccuracy: true, timeout: 8000 }
+      );
+    }
+
+    function parsePlaces(text) {
+      const lower = text.toLowerCase();
+      const hits = [];
+
+      for (const p of places) {
+        let firstPos = -1;
+        for (const kw of p.keywords) {
+          const idx = lower.indexOf(kw);
+          if (idx !== -1 && (firstPos === -1 || idx < firstPos)) {
+            firstPos = idx;
+          }
+        }
+        if (firstPos !== -1) {
+          hits.push({ place: p, pos: firstPos });
+        }
+      }
+
+      hits.sort((a, b) => a.pos - b.pos);
+
+      if (hits.length >= 2) {
+        return {
+          origin: hits[0].place,
+          destination: hits[hits.length - 1].place
+        };
+      }
+      if (hits.length === 1) {
+        return {
+          origin: null,
+          destination: hits[0].place
+        };
+      }
+      return { origin: null, destination: null };
+    }
+
+    function findConnections(originId, destId, now = new Date()) {
+      if (originId === destId) return [];
+
+      const options = [];
+
+      // 1. Közvetlen járatok
+      for (const r of routes) {
+        if (r.from === originId && r.to === destId) {
+          for (const off of r.offsetsMin) {
+            const dep = new Date(now.getTime() + off * 60000);
+            const arr = new Date(dep.getTime() + r.durationMin * 60000);
+            const minsLeft = Math.max(0, Math.round((dep - now) / 60000));
+            options.push({
+              kind: 'direct',
+              firstMinsLeft: minsLeft,
+              firstDepStr: formatHHMM(dep),
+              firstLine: r.line,
+              arrivalTime: arr,
+              arrivalStr: formatHHMM(arr),
+              html: `<div class="leg"><strong>${r.line}-ös busz (közvetlen)</strong>: indul <strong>${minsLeft} perc múlva</strong> (${formatHHMM(dep)}) → érkezés: <strong>${formatHHMM(arr)}</strong></div>`
+            });
+          }
+        }
+      }
+
+      // 2. Ha nincs közvetlen, 1 átszállásos összeköttetések keresése
+      if (options.length === 0) {
+        const firstLegs = routes.filter(r => r.from === originId);
+        const secondLegs = routes.filter(r => r.to === destId);
+
+        for (const leg1 of firstLegs) {
+          for (const leg2 of secondLegs) {
+            if (leg1.to !== leg2.from) continue;
+            const hubName = places.find(p => p.id === leg1.to)?.name || leg1.to;
+
+            for (const off1 of leg1.offsetsMin) {
+              const dep1 = new Date(now.getTime() + off1 * 60000);
+              const arr1 = new Date(dep1.getTime() + leg1.durationMin * 60000);
+
+              for (const off2 of leg2.offsetsMin) {
+                const dep2 = new Date(now.getTime() + off2 * 60000);
+                const waitMin = Math.round((dep2 - arr1) / 60000);
+                if (waitMin >= 4) {
+                  const arr2 = new Date(dep2.getTime() + leg2.durationMin * 60000);
+                  const minsLeft = Math.max(0, Math.round((dep1 - now) / 60000));
+                  options.push({
+                    kind: 'transfer',
+                    firstMinsLeft: minsLeft,
+                    firstDepStr: formatHHMM(dep1),
+                    firstLine: leg1.line,
+                    arrivalTime: arr2,
+                    arrivalStr: formatHHMM(arr2),
+                    html:
+                      `<div class="leg">1. szakasz: <strong>${leg1.line}-ös busz</strong> indul <strong>${minsLeft} perc múlva</strong> (${formatHHMM(dep1)}) → ${hubName} (${formatHHMM(arr1)})</div>` +
+                      `<div class="leg">2. szakasz: átszállás (${waitMin} perc) → <strong>${leg2.line}-ös busz</strong> (${formatHHMM(dep2)}) → érkezés: <strong>${formatHHMM(arr2)}</strong></div>`
+                  });
+                  break;
+                }
+              }
+            }
+          }
+        }
+      }
+
+      options.sort((a, b) => a.arrivalTime - b.arrivalTime);
+      return options;
+    }
+
+    function maybeNotify(best, originName, destName) {
+      if (!('Notification' in window)) return;
+      if (Notification.permission === 'granted' && best.firstMinsLeft <= 10) {
+        new Notification('Közelgő UL busz', {
+          body: `${best.firstLine}-ös busz ${best.firstMinsLeft} perc múlva (${best.firstDepStr}) · ${originName} → ${destName} (érk. ${best.arrivalStr})`
+        });
+      }
+    }
+
+    function runQuery(queryText) {
+      const out = document.getElementById('output');
+      const parsed = parsePlaces(queryText);
+
+      if (!parsed.destination) {
+        out.innerHTML =
+          'Nem ismertem fel a célt a mondatban. Próbáld így: <em>„Stenhagenben vagyok, mikor jutok el leghamarabb az Ikeához?”</em> vagy <em>„Daneportra”</em>.';
+        return;
+      }
+
+      const originPlace = parsed.origin || getNearestPlace();
+      const destPlace = parsed.destination;
+
+      if (originPlace.id === destPlace.id) {
+        out.innerHTML = `Már itt vagy: <strong>${originPlace.name}</strong>.`;
+        return;
+      }
+
+      const now = new Date();
+      const connections = findConnections(originPlace.id, destPlace.id, now);
+
+      if (connections.length === 0) {
+        out.innerHTML =
+          `Erre a szakaszra (${originPlace.name} → ${destPlace.name}) jelenleg nincs találat a minta-menetrendben.`;
+        return;
+      }
+
+      const best = connections[0];
+      const nextAlt = connections[1]
+        ? `<div class="alt"><strong>Következő lehetőség:</strong><br>${connections[1].html}</div>`
+        : '';
+
+      out.innerHTML = `
+        <div class="result-title">${originPlace.name} → ${destPlace.name}</div>
+        ${best.html}
+        ${nextAlt}
+      `;
+
+      maybeNotify(best, originPlace.name, destPlace.name);
+    }
+
+    function handleNaturalQuery() {
+      const val = document.getElementById('freeQuery').value.trim();
+      if (!val) return;
+      runQuery(val);
+    }
+
+    function quickAsk(text) {
+      document.getElementById('freeQuery').value = text;
+      runQuery(text);
+    }
+
+    function askNotify() {
+      if (!('Notification' in window)) {
+        alert('Ez a böngésző nem támogatja az értesítéseket.');
+        return;
+      }
+      Notification.requestPermission().then(perm => {
+        alert('Értesítési engedély állapota: ' + perm);
+      });
+    }
+
+    setInterval(updateClock, 1000);
+    updateClock();
+    updateLocation();
+  </script>
+</body>
+</html>
