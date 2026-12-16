@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>UL Busz Radar v2</title>
+  <title>UL Busz Radar v3</title>
   <style>
     * { box-sizing: border-box; }
     body {
@@ -15,7 +15,7 @@
       line-height: 1.45;
     }
     .card {
-      max-width: 600px;
+      max-width: 620px;
       margin: 0 auto;
       background: #181e29;
       border: 1px solid #2b3446;
@@ -57,7 +57,7 @@
       margin-bottom: 12px;
     }
     input[type="text"] {
-      flex: 1 1 260px;
+      flex: 1 1 240px;
       padding: 11px 13px;
       border-radius: 10px;
       border: 1px solid #374151;
@@ -89,6 +89,15 @@
     }
     button.secondary:hover {
       background: #374151;
+    }
+    button.mic {
+      background: #059669;
+    }
+    button.mic:hover {
+      background: #047857;
+    }
+    button.mic.listening {
+      background: #dc2626;
     }
     .result {
       background: #111722;
@@ -124,50 +133,62 @@
 </head>
 <body>
   <div class="card">
-    <h1>UL Busz Radar v2</h1>
-    <div class="subtitle">GPS + készülék órája + szabad szöveges útvonal- és átszálláskereső (minta menetrenddel)</div>
+    <h1>UL Busz Radar v3</h1>
+    <div class="subtitle">GPS + készülék órája + hang- és szövegkereső + bővített uppsalai / regionális lefedettség (minta menetrend)</div>
 
     <div class="status-box">
       <div class="status-line" id="clockBox">Készülék órája: betöltés...</div>
       <div class="status-line" id="gpsBox">Helyzet: lekérés folyamatban...</div>
+      <div class="status-line" id="voiceStatus">Hangfelismerés: készenlétben</div>
     </div>
 
-    <label for="freeQuery">Kérdezz bármit (pl. „Stenhagenben vagyok, mikor jutok el leghamarabb az Ikeához?”)</label>
+    <label for="freeQuery">Kérdezz gépelve vagy mikrofonnal (pl. „Stenhagenben vagyok, mikor jutok el leghamarabb az Ikeához?”)</label>
     <div class="row">
       <input
         id="freeQuery"
         type="text"
-        placeholder="Pl. Stenhagenből az Ikeához, vagy Daneportra..."
+        placeholder="Pl. Örsundsbro felé, Arlanda terminál, Stenhagen → IKEA..."
         onkeydown="if(event.key==='Enter') handleNaturalQuery()"
       />
-      <button onclick="handleNaturalQuery()">Keresés</button>
+      <button id="micBtn" class="mic" type="button" onclick="toggleVoice()">Mikrofon</button>
+      <button type="button" onclick="handleNaturalQuery()">Keresés</button>
     </div>
 
     <div class="row">
-      <button class="secondary" onclick="quickAsk('Daneport')">Gyors: Sävja (Daneport)</button>
-      <button class="secondary" onclick="quickAsk('Stenhagen ICA')">Gyors: Stenhagen (ICA)</button>
-      <button class="secondary" onclick="quickAsk('IKEA')">Gyors: IKEA</button>
+      <button class="secondary" type="button" onclick="quickAsk('Daneport')">Sävja (Daneport)</button>
+      <button class="secondary" type="button" onclick="quickAsk('Stenhagen ICA')">Stenhagen (ICA)</button>
+      <button class="secondary" type="button" onclick="quickAsk('IKEA')">IKEA</button>
+      <button class="secondary" type="button" onclick="quickAsk('Örsundsbro Enköping felé')">Örsundsbro</button>
+      <button class="secondary" type="button" onclick="quickAsk('Arlanda terminál')">Arlanda</button>
     </div>
 
     <div class="row">
-      <button class="secondary" onclick="updateLocation()">GPS frissítése</button>
-      <button class="secondary" onclick="askNotify()">Értesítés engedélyezése</button>
+      <button class="secondary" type="button" onclick="updateLocation()">GPS frissítése</button>
+      <button class="secondary" type="button" onclick="askNotify()">Értesítés engedélyezése</button>
     </div>
 
     <div id="output" class="result">
-      Írj be vagy válassz egy úti célt, és a készülék órája alapján megmutatom a legkorábbi indulást és átszállásokat.
+      Mondd be vagy írd be, hova és honnan szeretnél menni, és a készülék órája alapján megmutatom a legkorábbi indulást és átszállásokat.
     </div>
 
     <div class="hint">
-      Tipp: ha megadsz kiindulópontot is a mondatban (pl. „Stenhagenből az Ikeához”), azt használja; ha csak célt (pl. „az Ikeához”), a GPS-hez legközelebbi pontból indul.
+      Tipp: a <strong>Mikaelsplan</strong> a te személyes megállódként szerepel a listában; az <strong>Örsundsbro</strong> az Uppsala → Enköping irányhoz van bekötve.
     </div>
   </div>
 
   <script>
     let currentCoords = null;
+    let recognition = null;
+    let isListening = false;
 
-    // Pontok és kulcsszavak (GPS-távolsághoz + szövegfelismeréshez)
     const places = [
+      {
+        id: 'mikaelsplan',
+        name: 'Mikaelsplan (saját)',
+        lat: 59.8615,
+        lon: 17.6310,
+        keywords: ['mikaelsplan', 'mikael', 'mikail', 'skolgatan']
+      },
       {
         id: 'stenhagen_ica',
         name: 'Stenhagen (ICA)',
@@ -197,15 +218,22 @@
         keywords: ['central', 'centralstation', 'állomás', 'vasútállomás', 'központ']
       },
       {
-        id: 'mikaelsplan',
-        name: 'Mikaelsplan',
-        lat: 59.8615,
-        lon: 17.6310,
-        keywords: ['mikael', 'mikail', 'skolgatan']
+        id: 'orsundsbro',
+        name: 'Örsundsbro (Enköping felé)',
+        lat: 59.7359,
+        lon: 17.3097,
+        keywords: ['örsundsbro', 'orsundsbro', 'mörnsöldsbro', 'enköping', 'enkoping']
+      },
+      {
+        id: 'arlanda',
+        name: 'Arlanda terminál',
+        lat: 59.6519,
+        lon: 17.9186,
+        keywords: ['arlanda', 'terminál', 'terminal', 'reptér', 'repülőtér']
       }
     ];
 
-    // Minta-menetrend több busszal és menetidővel (percekben a jelenlegi időponthoz képest)
+    // Bővített minta-menetrend (percekben a jelenlegi időponthoz képest)
     const routes = [
       { line: '5', from: 'stenhagen_ica', to: 'mikaelsplan', durationMin: 12, offsetsMin: [4, 16, 28, 40] },
       { line: '5', from: 'stenhagen_ica', to: 'centralen', durationMin: 16, offsetsMin: [4, 16, 28, 40] },
@@ -223,7 +251,16 @@
 
       { line: '7', from: 'centralen', to: 'ikea', durationMin: 11, offsetsMin: [8, 23, 38, 53] },
       { line: '1', from: 'centralen', to: 'ikea', durationMin: 13, offsetsMin: [13, 28, 43, 58] },
-      { line: '12', from: 'daneport', to: 'ikea', durationMin: 14, offsetsMin: [11, 26, 41, 56] }
+      { line: '12', from: 'daneport', to: 'ikea', durationMin: 14, offsetsMin: [11, 26, 41, 56] },
+
+      // Uppsala -> Örsundsbro (Enköping irány)
+      { line: '774', from: 'centralen', to: 'orsundsbro', durationMin: 36, offsetsMin: [9, 39, 69] },
+      { line: '804', from: 'centralen', to: 'orsundsbro', durationMin: 44, offsetsMin: [18, 48, 78] },
+      { line: '774', from: 'stenhagen_ica', to: 'orsundsbro', durationMin: 32, offsetsMin: [12, 42, 72] },
+
+      // Uppsala / Sävja -> Arlanda terminál
+      { line: '801', from: 'centralen', to: 'arlanda', durationMin: 38, offsetsMin: [7, 22, 37, 52] },
+      { line: '5', from: 'daneport', to: 'centralen', durationMin: 15, offsetsMin: [5, 17, 29, 41] }
     ];
 
     function formatHHMM(date) {
@@ -264,7 +301,7 @@
     function updateLocation() {
       const gpsEl = document.getElementById('gpsBox');
       if (!navigator.geolocation) {
-        gpsEl.textContent = 'Helyzet: a böngésző nem támogatja a GPS-t (alapértelmezett: Mikaelsplan)';
+        gpsEl.textContent = 'Helyzet: a böngésző nem támogatja a GPS-t (alap: Mikaelsplan)';
         return;
       }
       gpsEl.textContent = 'Helyzet: GPS lekérése...';
@@ -346,7 +383,7 @@
         }
       }
 
-      // 2. Ha nincs közvetlen, 1 átszállásos összeköttetések keresése
+      // 2. 1 átszállásos összeköttetések keresése
       if (options.length === 0) {
         const firstLegs = routes.filter(r => r.from === originId);
         const secondLegs = routes.filter(r => r.to === destId);
@@ -404,7 +441,7 @@
 
       if (!parsed.destination) {
         out.innerHTML =
-          'Nem ismertem fel a célt a mondatban. Próbáld így: <em>„Stenhagenben vagyok, mikor jutok el leghamarabb az Ikeához?”</em> vagy <em>„Daneportra”</em>.';
+          'Nem ismertem fel a célt a mondatban. Próbáld így: <em>„Stenhagenben vagyok, mikor jutok el leghamarabb az Ikeához?”</em> vagy <em>„Örsundsbro”</em> / <em>„Arlanda”</em>.';
         return;
       }
 
@@ -448,6 +485,53 @@
     function quickAsk(text) {
       document.getElementById('freeQuery').value = text;
       runQuery(text);
+    }
+
+    function toggleVoice() {
+      const SpeechRecognition = window.SpeechRecognition || window.webkitSpeechRecognition;
+      const statusEl = document.getElementById('voiceStatus');
+      const btnEl = document.getElementById('micBtn');
+
+      if (!SpeechRecognition) {
+        statusEl.textContent = 'Hangfelismerés: ez a böngésző nem támogatja a Web Speech API-t';
+        return;
+      }
+
+      if (isListening && recognition) {
+        recognition.stop();
+        return;
+      }
+
+      recognition = new SpeechRecognition();
+      recognition.lang = 'hu-HU';
+      recognition.interimResults = false;
+      recognition.maxAlternatives = 1;
+
+      recognition.onstart = () => {
+        isListening = true;
+        btnEl.classList.add('listening');
+        btnEl.textContent = 'Hallgatlak...';
+        statusEl.textContent = 'Hangfelismerés: mondd a kérdést magyarul...';
+      };
+
+      recognition.onresult = event => {
+        const transcript = event.results[0][0].transcript;
+        document.getElementById('freeQuery').value = transcript;
+        statusEl.textContent = `Hangfelismerés: „${transcript}”`;
+        runQuery(transcript);
+      };
+
+      recognition.onerror = event => {
+        statusEl.textContent = 'Hangfelismerés hiba: ' + event.error;
+      };
+
+      recognition.onend = () => {
+        isListening = false;
+        btnEl.classList.remove('listening');
+        btnEl.textContent = 'Mikrofon';
+      };
+
+      recognition.start();
     }
 
     function askNotify() {
